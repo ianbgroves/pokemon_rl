@@ -66,6 +66,29 @@ class TensorboardCallback(BaseCallback):
             merged_flags = {k: v for d in list_of_flag_dicts for k, v in d.items()}
             self.logger.record("trajectory/all_flags", json.dumps(merged_flags))
 
+            # Episode summaries from event tracker
+            try:
+                trackers = self.training_env.get_attr("event_tracker")
+                summaries = [t.summarize() for t in trackers]
+                # Log the best episode summary (highest badge + level + unique maps)
+                best = max(summaries, key=lambda s: (
+                    s["stats"].get("badges", 0) * 100 +
+                    s["stats"].get("level_sum", 0) +
+                    s["stats"].get("unique_maps", 0)
+                ))
+                self.logger.record("episode_summary/text", best["text"])
+                for key, val in best["stats"].items():
+                    if isinstance(val, (int, float)):
+                        self.logger.record(f"episode_summary/best_{key}", val)
+
+                # Log aggregate stats across all envs
+                for key in ["total_battles", "battles_won", "deaths", "badges", "unique_maps"]:
+                    vals = [s["stats"].get(key, 0) for s in summaries]
+                    self.logger.record(f"episode_summary/mean_{key}", np.mean(vals))
+                    self.logger.record(f"episode_summary/max_{key}", max(vals))
+            except Exception as e:
+                pass  # don't crash training if summarizer fails
+
         return True
     
     def _on_training_end(self):

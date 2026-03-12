@@ -14,6 +14,7 @@ from gymnasium import Env, spaces
 from pyboy.utils import WindowEvent
 
 from global_map import local_to_global, GLOBAL_MAP_SHAPE
+from episode_summarizer import EpisodeEventTracker
 
 event_flags_start = 0xD747
 event_flags_end = 0xD87E # expand for SS Anne # old - 0xD7F6 
@@ -155,7 +156,9 @@ class RedGymEnv(Env):
 
         self.current_event_flags_set = {}
 
-        # experiment! 
+        self.event_tracker = EpisodeEventTracker(event_names=self.event_names)
+
+        # experiment!
         # self.max_steps += 128
 
         self.max_map_progress = 0
@@ -205,6 +208,27 @@ class RedGymEnv(Env):
 
         self.run_action_on_emulator(action)
         self.append_agent_stats(action)
+
+        # Track events for episode summarizer
+        levels = [self.read_m(a) for a in [0xD18C, 0xD1B8, 0xD1E4, 0xD210, 0xD23C, 0xD268]]
+        self.event_tracker.on_step({
+            "step": self.step_count,
+            "x": self.read_m(0xD362),
+            "y": self.read_m(0xD361),
+            "map": self.read_m(0xD35E),
+            "last_action": action,
+            "pcount": self.read_m(0xD163),
+            "levels": levels,
+            "levels_sum": sum(levels),
+            "ptypes": self.read_party(),
+            "hp": self.read_hp_fraction(),
+            "deaths": self.died_count,
+            "badge": self.get_badges(),
+            "event": self.progress_reward.get("event", 0),
+            "healr": self.total_healing_rew,
+            "in_battle": self.read_m(0xD057) != 0,
+            "event_flags_set": dict(self.current_event_flags_set),
+        })
 
         self.update_recent_actions(action)
 
@@ -282,6 +306,7 @@ class RedGymEnv(Env):
                 "badge": self.get_badges(),
                 "event": self.progress_reward["event"],
                 "healr": self.total_healing_rew,
+                "in_battle": self.read_m(0xD057) != 0,
             }
         )
 

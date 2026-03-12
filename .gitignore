@@ -6,7 +6,7 @@ rollouts
 .ipynb_checkpoints
 raw_documentation
 *.pem
-_autoplay.mp4
+*.mp4
 session_*
 .env
 PokemonRed.gb.state
